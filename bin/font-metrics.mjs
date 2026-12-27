@@ -115,6 +115,7 @@ function readRexPreference(key) {
       timeout: 2_000,
     })
   } catch (error) {
+    // `defaults` exits 1 when the key or its domain is not set.
     if (error.status === 1) return undefined
     throw error
   }
