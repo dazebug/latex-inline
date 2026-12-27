@@ -14,9 +14,15 @@ test('a single block longer than the limit cannot be split', async () => {
 })
 
 test('pictures where the terminal shows kitty graphics, Unicode text elsewhere', async () => {
-  expect(mathStyle({ TERM_PROGRAM: 'rex' }, 'auto')).toBe('pictures')
-  expect(mathStyle({ TERM: 'xterm-rex' }, 'auto')).toBe('pictures')
-  expect(mathStyle({ TERM_PROGRAM: 'rex', TMUX: '1' }, 'auto')).toBe('text')
+  const images = { CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }
+  expect(mathStyle({ ...images, TERM_PROGRAM: 'rex' }, 'auto')).toBe('pictures')
+  expect(mathStyle({ ...images, TERM: 'xterm-rex' }, 'auto')).toBe('pictures')
+  expect(mathStyle({ ...images, TERM_PROGRAM: 'rex', TMUX: '1' }, 'auto')).toBe('text')
+  expect(mathStyle({ TERM_PROGRAM: 'rex' }, 'auto')).toBe('text')
+  expect(mathStyle({ TERM_PROGRAM: 'rex', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: 'true' }, 'auto')).toBe('text')
+  expect(mathStyle({ TERM_PROGRAM: 'rex', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '0' }, 'auto')).toBe('text')
+  expect(mathStyle({ TERM_PROGRAM: 'rex', TERM: 'xterm-ghostty' }, 'auto')).toBe('text')
+  expect(mathStyle({ TERM_PROGRAM: 'rex' }, 'on')).toBe('pictures')
   expect(mathStyle({ TERM_PROGRAM: 'ghostty' }, 'auto')).toBe('pictures')
   expect(mathStyle({ TERM: 'xterm-kitty' }, 'auto')).toBe('pictures')
   expect(mathStyle({ KITTY_WINDOW_ID: '1' }, 'auto')).toBe('pictures')

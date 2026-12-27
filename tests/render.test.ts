@@ -664,7 +664,7 @@ test("a long tooltip wraps at the reply's width", { options: { mode: 'on', font_
 })
 
 test('Rex in auto mode measures its font, teaches math and draws tooltip cards', { options: { mode: 'auto', font_metrics: 'auto' } }, async ($, on) => {
-  engine(on, { env: { TERM_PROGRAM: 'rex' }, pictures: true })
+  engine(on, { env: { TERM_PROGRAM: 'rex', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }, pictures: true })
   const requests: (string | undefined)[] = []
   on('process.run', async ($, e) => {
     if (!e.argv[1]?.endsWith('/bin/font-metrics.mjs')) return { deny: 'expected the font check' }
@@ -689,7 +689,7 @@ test('Rex in auto mode measures its font, teaches math and draws tooltip cards',
 })
 
 test('Rex in auto mode reports a font lookup failure and draws with the settings', { options: { mode: 'auto', font_metrics: 'auto', cell_aspect: 2.25, baseline: 0.8, line_height: 1.5 } }, async ($, on) => {
-  engine(on, { env: { TERM_PROGRAM: 'rex' }, pictures: true })
+  engine(on, { env: { TERM_PROGRAM: 'rex', CLAUDE_CODE_FORCE_TERMINAL_IMAGES: '1' }, pictures: true })
   const reason = 'Example font preference is missing'
   on('process.run', async ($, e) => {
     if (!e.argv[1]?.endsWith('/bin/font-metrics.mjs')) return { deny: 'expected the font check' }
@@ -702,6 +702,28 @@ test('Rex in auto mode reports a font lookup failure and draws with the settings
   expect(status.text).toContain('Cell: height/width 2.250, baseline at 0.800 of the height, 1.500 em tall')
   const ui = await $.ui.mount({ plugin: 'latex-inline', surface: 'terminal', component: 'AssistantMessage', viewport: FULLSCREEN, props: { text: REPLY, isFirstOfReply: true } })
   expect((await ui.findAll({ type: 'Image' })).map(image => image.props.alt)).toEqual(['Q \\ge 0'])
+})
+
+test('Rex in auto mode without the image variable writes Unicode text', { options: { mode: 'auto', font_metrics: 'auto' } }, async ($, on) => {
+  engine(on, { env: { TERM_PROGRAM: 'rex' } })
+  const processes: (readonly string[])[] = []
+  on('process.run', async ($, e) => {
+    processes.push(e.argv)
+    return { deny: 'unexpected process' }
+  })
+  on('prompt.compose', async () => ({ sections: [] }))
+  await $.session.start(SESSION)
+  const ui = await $.ui.mount({ plugin: 'latex-inline', surface: 'terminal', component: 'AssistantMessage', props: { text: REPLY, isFirstOfReply: true } })
+  expect((await ui.find({ type: 'Text' }))?.text).toBe('저는 Q ≥ 0이 맞다고 봅니다.')
+  const facts = { model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['terminal' as const], tools: [], outputStyle: null, traits: [] }
+  const { sections } = await $.prompt.compose(facts)
+  expect(sections).toEqual([])
+  const status = await $.command.run({ command: 'latex-inline', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 80 } })
+  expect(status.text).toBe([
+    'Math: written as Unicode text (Claude Code shows no pictures in Rex unless CLAUDE_CODE_FORCE_TERMINAL_IMAGES is 1)',
+    'To turn pictures on, add this line to ~/.zshenv and start Claude Code in a new Rex tab: [[ $TERM_PROGRAM == rex ]] && export CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1',
+  ].join('\n'))
+  expect(processes).toEqual([])
 })
 
 test('/latex-inline says where tooltips show: in fullscreen mode only', { options: { mode: 'on', font_metrics: 'manual' } }, async ($, on) => {

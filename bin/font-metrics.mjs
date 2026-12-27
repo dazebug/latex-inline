@@ -6,7 +6,7 @@
 // family, file, size, cell_aspect, baseline, line_height }`, or `{ ok: false,
 // reason }` when the font can't be worked out. It reads Ghostty or kitty's
 // config and the headers of installed font files. For Rex on macOS it runs
-// defaults to read the two terminal font preferences.
+// `defaults` to read the two terminal font preferences.
 //
 // Ghostty (and cmux, which reads Ghostty's config) sizes a cell from the
 // font's tables: the widest advance among printable ASCII is the width, and

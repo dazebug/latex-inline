@@ -2,7 +2,7 @@
   "name": "latex-inline",
   "displayName": "LaTeX Inline",
   "version": "0.6.0",
-  "description": "Shows the LaTeX math in Claude's replies typeset: as pictures inline with the text in Ghostty, cmux, kitty and Rex, and as Unicode text in other terminals",
+  "description": "Shows the LaTeX math in Claude's replies typeset: as pictures inline with the text in Ghostty, cmux and kitty, and in Rex with an environment variable set, and as Unicode text in other terminals",
   "author": {
     "name": "dazebug",
     "url": "https://github.com/dazebug"
@@ -27,7 +27,7 @@
     "mode": {
       "type": "string",
       "title": "How to show math",
-      "description": "auto (the default) draws pictures in terminals that show kitty-graphics pictures (Ghostty, cmux, kitty and Rex; not inside tmux) and writes Unicode text elsewhere. on always draws pictures, text always writes Unicode, off leaves the LaTeX as written.",
+      "description": "auto (the default) draws pictures in terminals that show kitty-graphics pictures (Ghostty, cmux and kitty, and Rex with CLAUDE_CODE_FORCE_TERMINAL_IMAGES set to 1; not inside tmux) and writes Unicode text elsewhere. on always draws pictures, text always writes Unicode, off leaves the LaTeX as written.",
       "default": "auto"
     },
     "teach_claude": {

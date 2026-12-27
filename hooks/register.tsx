@@ -2,7 +2,7 @@ import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import { copyAsLatex, copyWatcher, shownOf, type Selected, type Shown } from './copy'
 import { glueTokens, parseBlocks, splitMarkdown, splitMarkdownRuns, type Block, type Token } from './parse'
-import { cellWidth, inkFor, mathStyle, padCells, terminalOf, wrapWords, type Ink, type MathStyle } from './support'
+import { cellWidth, inkFor, mathStyle, needsImageVariable, padCells, terminalOf, wrapWords, type Ink, type MathStyle } from './support'
 import { readTips, type Tipped } from './tips'
 import { plainOf, unicodeMath } from './unicode'
 
@@ -62,7 +62,7 @@ let style = {
   displayScale: 2.18,
   fontFamily: 'fira',
 }
-let config = { node: 'node', cacheDir: '', style: 'off' as MathStyle, teach: true, copyLatex: true, ink: inkFor(undefined, 'auto') as Ink }
+let config = { node: 'node', cacheDir: '', style: 'off' as MathStyle, needsImageVariable: false, teach: true, copyLatex: true, ink: inkFor(undefined, 'auto') as Ink }
 // What bin/font-metrics.mjs made of the terminal's font, for /latex-inline.
 let fontReport = 'not looked up'
 
@@ -336,6 +336,7 @@ export const register: Register = (on, options) => {
       TERM: await $.env.get('TERM'),
       KITTY_WINDOW_ID: await $.env.get('KITTY_WINDOW_ID'),
       TMUX: await $.env.get('TMUX'),
+      CLAUDE_CODE_FORCE_TERMINAL_IMAGES: await $.env.get('CLAUDE_CODE_FORCE_TERMINAL_IMAGES'),
     }
     const settings = (await $.settings.read()) as { theme?: unknown }
     const cacheHome = (await $.env.get('XDG_CACHE_HOME')) ?? `${(await $.env.get('HOME')) ?? ''}/.cache`
@@ -343,6 +344,7 @@ export const register: Register = (on, options) => {
       node: stringOption(options, 'node_path', 'node'),
       cacheDir: `${cacheHome}/latex-inline/v${VERSION}`,
       style: mathStyle(env, stringOption(options, 'mode', 'auto')),
+      needsImageVariable: needsImageVariable(env),
       teach: options.teach_claude !== false,
       copyLatex: options.copy_latex !== false,
       ink: inkFor(typeof settings.theme === 'string' ? settings.theme : undefined, stringOption(options, 'color', 'auto')),
@@ -388,6 +390,12 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'latex-inline' }, async ($, e) => {
     if (config.style === 'off') return { text: 'Math: left as LaTeX (mode is off)' }
     if (config.style === 'text') {
+      if (config.needsImageVariable && stringOption(options, 'mode', 'auto') !== 'text') {
+        return { text: [
+          'Math: written as Unicode text (Claude Code shows no pictures in Rex unless CLAUDE_CODE_FORCE_TERMINAL_IMAGES is 1)',
+          'To turn pictures on, add this line to ~/.zshenv and start Claude Code in a new Rex tab: [[ $TERM_PROGRAM == rex ]] && export CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1',
+        ].join('\n') }
+      }
       const why = stringOption(options, 'mode', 'auto') === 'text' ? 'mode is text' : 'this terminal shows no kitty-graphics pictures'
       return { text: `Math: written as Unicode text (${why})` }
     }
