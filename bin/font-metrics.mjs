@@ -2,10 +2,11 @@
 // the mod can size formula pictures without the user measuring anything.
 //
 // Run as a script, it reads one JSON request on stdin, `{ terminal }` with
-// `ghostty` or `kitty`, and writes one JSON answer: `{ ok: true,
+// `ghostty`, `kitty` or `rex`, and writes one JSON answer: `{ ok: true,
 // family, file, size, cell_aspect, baseline, line_height }`, or `{ ok: false,
-// reason }` when the font can't be worked out. It reads the terminal's config
-// file and the headers of installed font files, and nothing else.
+// reason }` when the font can't be worked out. It reads Ghostty or kitty's
+// config and the headers of installed font files. For Rex on macOS it runs
+// `defaults` to read the two terminal font preferences.
 //
 // Ghostty (and cmux, which reads Ghostty's config) sizes a cell from the
 // font's tables: the widest advance among printable ASCII is the width, and
@@ -15,6 +16,7 @@
 // computation (MIT), in src/font/Metrics.zig and the face code of v1.3.1:
 // https://github.com/ghostty-org/ghostty/blob/v1.3.1/src/font/Metrics.zig
 // kitty rounds differently, so for kitty the unrounded design metrics stand in.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -92,6 +94,31 @@ export function parseKittyConfig(text) {
     if (key === 'font_size' && Number.isFinite(Number(value))) fontSize = Number(value)
   }
   return { fontFamily, fontSize }
+}
+
+const REX_FONT_NAME = 'Workspace.terminalFontName'
+const REX_FONT_SIZE = 'Workspace.terminalFontPointSize'
+
+export function parseRexPreferences(values) {
+  const fontSize = Number(values[REX_FONT_SIZE])
+  return {
+    fontFamily: values[REX_FONT_NAME]?.trim() || undefined,
+    fontSize: Number.isFinite(fontSize) && fontSize > 0 ? fontSize : undefined,
+  }
+}
+
+function readRexPreference(key) {
+  try {
+    return execFileSync('defaults', ['read', 'com.superlogical.rex', key], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 2_000,
+    })
+  } catch (error) {
+    // `defaults` exits 1 when the key or its domain is not set.
+    if (error.status === 1) return undefined
+    throw error
+  }
 }
 
 // --- Reading font files: only the headers and the tables named here. ---
@@ -325,6 +352,7 @@ export function terminalCell({
   home = os.homedir(),
   xdgConfigHome = process.env.XDG_CONFIG_HOME,
   platform = process.platform,
+  readPreference = readRexPreference,
 }) {
   // Macs draw at a 2x backing scale, other systems mostly at 1x; the scale
   // only moves where the pixel rounding falls.
@@ -350,6 +378,26 @@ export function terminalCell({
     const metrics = readFontMetrics(file, config.fontFamily)
     if (metrics === undefined) return { ok: false, reason: `could not read the metrics of ${file}` }
     return { ok: true, family: config.fontFamily, file, size: config.fontSize ?? 11, ...designCell(metrics) }
+  }
+  if (terminal === 'rex') {
+    if (platform !== 'darwin') {
+      return { ok: false, reason: "Rex keeps its terminal font in the preferences of the Mac it runs on, which can't be read on this system" }
+    }
+    const config = parseRexPreferences({
+      [REX_FONT_NAME]: readPreference(REX_FONT_NAME),
+      [REX_FONT_SIZE]: readPreference(REX_FONT_SIZE),
+    })
+    // Rex's docs name no default font or size. Its changelog says it draws
+    // with Menlo when the chosen font is missing. With no size set, Rex 1.0.2
+    // draws Fira Code in a 15 x 30 px cell at 2x, matching Ghostty's rule at
+    // 12pt. No other size was compared.
+    const family = config.fontFamily ?? 'Menlo'
+    const size = config.fontSize ?? 12
+    const file = findFontFile(family, fontDirs(home, platform))
+    if (file === undefined) return { ok: false, reason: `font "${family}" not found in the font folders` }
+    const metrics = readFontMetrics(file, family)
+    if (metrics === undefined) return { ok: false, reason: `could not read the metrics of ${file}` }
+    return { ok: true, family, file, size, ...ghosttyCell(metrics, size, scale) }
   }
   return { ok: false, reason: `no font rules for terminal "${terminal}"` }
 }

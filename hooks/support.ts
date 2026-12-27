@@ -7,17 +7,27 @@ const LIGHT_INK: Ink = { math: '#24292f', code: '#5769f7' }
 
 export type MathStyle = 'pictures' | 'text' | 'off'
 
+// Check Rex first: REX_TERM can give its shells another terminal's TERM.
+export function terminalOf(env: Record<string, string | undefined>): 'rex' | 'ghostty' | 'kitty' | undefined {
+  if (env.TERM_PROGRAM === 'rex' || env.TERM === 'xterm-rex') return 'rex'
+  if (env.TERM_PROGRAM === 'ghostty' || env.TERM === 'xterm-ghostty') return 'ghostty'
+  if (env.TERM?.includes('kitty') || env.KITTY_WINDOW_ID) return 'kitty'
+  return undefined
+}
+
+// Claude Code 2.1.358 draws a mod's pictures in Rex only with this variable,
+// whatever Rex answers to the graphics query.
+// https://github.com/anthropics/claude-code/issues/112838
+export function needsImageVariable(env: Record<string, string | undefined>): boolean {
+  return !env.TMUX && terminalOf(env) === 'rex' && env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES !== '1'
+}
+
 // Pictures reach the screen through the kitty graphics protocol's Unicode
-// placeholders, which Ghostty (and cmux, built on it) and kitty speak; tmux
-// passes none of it through.
+// placeholders, which Ghostty (and cmux, built on it), kitty and Rex speak;
+// tmux passes none of it through.
 function showsPictures(env: Record<string, string | undefined>): boolean {
   if (env.TMUX) return false
-  return (
-    env.TERM_PROGRAM === 'ghostty' ||
-    env.TERM === 'xterm-ghostty' ||
-    Boolean(env.TERM?.includes('kitty')) ||
-    Boolean(env.KITTY_WINDOW_ID)
-  )
+  return terminalOf(env) !== undefined && !needsImageVariable(env)
 }
 
 // How replies show their math: pictures where the terminal can draw them,

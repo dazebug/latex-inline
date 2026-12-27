@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { findFontFile, ghosttyCell, parseGhosttyConfig, readFontMetrics } from '../bin/font-metrics.mjs'
+import { findFontFile, ghosttyCell, parseGhosttyConfig, parseRexPreferences, readFontMetrics, terminalCell } from '../bin/font-metrics.mjs'
 
 const FIRA_CODE = { unitsPerEm: 1950, ascent: 1800, descent: -600, lineGap: 0, maxAsciiAdvance: 1200 }
 const JETBRAINS_MONO = { unitsPerEm: 1000, ascent: 1020, descent: -300, lineGap: 0, maxAsciiAdvance: 600 }
@@ -39,4 +39,60 @@ test('a font file yields the metrics Ghostty reads', { skip: firaFile === undefi
 test('a family name finds its regular face among the font folders', { skip: firaFile === undefined && 'Fira Code is not installed' }, () => {
   assert.equal(findFontFile('Fira Code', [path.dirname(firaFile)]), firaFile)
   assert.equal(findFontFile('No Such Font', [path.dirname(firaFile)]), undefined)
+})
+
+test('Rex preferences give the trimmed font family and point size', () => {
+  assert.deepEqual(parseRexPreferences({
+    'Workspace.terminalFontName': ' Example Mono\n',
+    'Workspace.terminalFontPointSize': '13.5\n',
+  }), { fontFamily: 'Example Mono', fontSize: 13.5 })
+  assert.deepEqual(parseRexPreferences({}), { fontFamily: undefined, fontSize: undefined })
+  assert.deepEqual(parseRexPreferences({
+    'Workspace.terminalFontName': ' \n',
+    'Workspace.terminalFontPointSize': '0\n',
+  }), { fontFamily: undefined, fontSize: undefined })
+})
+
+test('Rex uses Ghostty cell geometry at 12pt or the configured size', { skip: firaFile === undefined && 'Fira Code is not installed' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'latex-inline-'))
+  try {
+    const fonts = path.join(home, 'Library/Fonts')
+    fs.mkdirSync(fonts, { recursive: true })
+    const file = path.join(fonts, path.basename(firaFile))
+    fs.copyFileSync(firaFile, file)
+    for (const pointSize of [undefined, '14\n']) {
+      const preferences = {
+        'Workspace.terminalFontName': 'Fira Code\n',
+        'Workspace.terminalFontPointSize': pointSize,
+      }
+      const size = pointSize === undefined ? 12 : 14
+      assert.deepEqual(terminalCell({ terminal: 'rex', platform: 'darwin', home, readPreference: key => preferences[key] }), {
+        ok: true, family: 'Fira Code', file, size, ...ghosttyCell(FIRA_CODE, size, 2),
+      })
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('Rex uses Menlo at 12pt when no font preferences are set', { skip: process.platform !== 'darwin' && 'Menlo comes with macOS' }, () => {
+  const answer = terminalCell({ terminal: 'rex', platform: 'darwin', readPreference: () => undefined })
+  assert.equal(answer.ok, true, answer.reason)
+  assert.equal(answer.family, 'Menlo')
+  assert.equal(answer.size, 12)
+  assert.deepEqual({
+    cell_aspect: answer.cell_aspect, baseline: answer.baseline, line_height: answer.line_height,
+  }, ghosttyCell(readFontMetrics(answer.file, 'Menlo'), 12, 2))
+})
+
+test('Rex explains why the terminal font cannot be read', () => {
+  const darwin = { terminal: 'rex', platform: 'darwin' }
+  assert.deepEqual(terminalCell({ ...darwin, readPreference: key => key === 'Workspace.terminalFontName' ? 'Example Missing Mono\n' : undefined }), {
+    ok: false, reason: 'font "Example Missing Mono" not found in the font folders',
+  })
+  const linux = terminalCell({
+    terminal: 'rex', platform: 'linux', readPreference: () => assert.fail('readPreference called on Linux'),
+  })
+  assert.equal(linux.ok, false)
+  assert.match(linux.reason, /preferences of the Mac it runs on.*can't be read on this system/)
 })
