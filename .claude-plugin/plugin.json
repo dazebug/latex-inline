@@ -1,8 +1,8 @@
 {
   "name": "latex-inline",
   "displayName": "LaTeX Inline",
-  "version": "0.5.1",
-  "description": "Shows the LaTeX math in Claude's replies typeset: as pictures inline with the text in Ghostty, cmux and kitty, and as Unicode text in other terminals",
+  "version": "0.6.0",
+  "description": "Shows the LaTeX math in Claude's replies typeset: as pictures inline with the text in Ghostty, cmux, kitty and Rex, and as Unicode text in other terminals",
   "author": {
     "name": "dazebug",
     "url": "https://github.com/dazebug"
@@ -20,13 +20,14 @@
     "terminal",
     "ghostty",
     "kitty",
+    "rex",
     "mod"
   ],
   "userConfig": {
     "mode": {
       "type": "string",
       "title": "How to show math",
-      "description": "auto (the default) draws pictures in terminals that show kitty-graphics pictures (Ghostty, cmux, kitty; not inside tmux) and writes Unicode text elsewhere. on always draws pictures, text always writes Unicode, off leaves the LaTeX as written.",
+      "description": "auto (the default) draws pictures in terminals that show kitty-graphics pictures (Ghostty, cmux, kitty and Rex; not inside tmux) and writes Unicode text elsewhere. on always draws pictures, text always writes Unicode, off leaves the LaTeX as written.",
       "default": "auto"
     },
     "teach_claude": {
@@ -50,7 +51,7 @@
     "font_metrics": {
       "type": "string",
       "title": "Terminal font geometry",
-      "description": "auto (the default) reads your terminal's font from its config (Ghostty, cmux, kitty) and works out the three numbers below the way the terminal does; they apply only when that fails. manual always uses them.",
+      "description": "auto (the default) reads your terminal's font from its settings (Ghostty, cmux, kitty, Rex) and works out the three numbers below the way the terminal does; they apply only when that fails. manual always uses them.",
       "default": "auto"
     },
     "cell_aspect": {

@@ -2,7 +2,7 @@ import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import { copyAsLatex, copyWatcher, shownOf, type Selected, type Shown } from './copy'
 import { glueTokens, parseBlocks, splitMarkdown, splitMarkdownRuns, type Block, type Token } from './parse'
-import { cellWidth, inkFor, mathStyle, padCells, wrapWords, type Ink, type MathStyle } from './support'
+import { cellWidth, inkFor, mathStyle, padCells, terminalOf, wrapWords, type Ink, type MathStyle } from './support'
 import { readTips, type Tipped } from './tips'
 import { plainOf, unicodeMath } from './unicode'
 
@@ -349,9 +349,8 @@ export const register: Register = (on, options) => {
     }
     fontReport = 'set by hand (font_metrics is manual)'
     if (config.style === 'pictures' && stringOption(options, 'font_metrics', 'auto') !== 'manual') {
-      const isGhostty = env.TERM_PROGRAM === 'ghostty' || env.TERM === 'xterm-ghostty'
-      const isKitty = Boolean(env.TERM?.includes('kitty')) || Boolean(env.KITTY_WINDOW_ID)
-      if (isGhostty || isKitty) await detectFont($, isGhostty ? 'ghostty' : 'kitty')
+      const terminal = terminalOf(env)
+      if (terminal !== undefined) await detectFont($, terminal)
       else fontReport = 'no font rules for this terminal; using the settings'
     }
     if (config.style === 'pictures') {

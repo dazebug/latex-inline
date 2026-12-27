@@ -6,14 +6,14 @@ LaTeX Inline typesets the math in Claude's replies right inside your terminal. W
 
 *Ghostty with its default font (JetBrains Mono, 13pt) and the plugin's default settings.*
 
-Formulas are laid out by [MathJax](https://www.mathjax.org/) with the Fira Math font and drawn through the kitty graphics protocol, so pictures need a terminal that shows them that way: [Ghostty](https://ghostty.org/), cmux (built on Ghostty) or [kitty](https://sw.kovidgoyal.net/kitty/). Everywhere else, including iTerm2, WezTerm, Terminal.app and anything inside tmux, you get the Unicode text.
+Formulas are laid out by [MathJax](https://www.mathjax.org/) with the Fira Math font and drawn through the kitty graphics protocol, so pictures need a terminal that shows them that way: [Ghostty](https://ghostty.org/), cmux (built on Ghostty), [kitty](https://sw.kovidgoyal.net/kitty/) or [Rex](https://www.superlogical.com/rex/docs). Everywhere else, including iTerm2, WezTerm, Terminal.app and anything inside tmux, you get the Unicode text.
 
 It works beside [Mermaid Inline](https://github.com/dazebug/mermaid-inline): in a reply that holds both math and diagrams, each plugin draws its own part, whichever runs first. Use Mermaid Inline 0.1.1 or later with it, so the two leave the same blank rows between their parts.
 
 ## Requirements
 
 - Claude Code 2.1.287 or later, in a terminal session
-- For pictures: Ghostty, cmux or kitty, not inside tmux, which does not pass the pictures through; and Node.js 18 or later with npm on your `PATH`: Claude Code uses npm to install the renderer's packages when it installs the plugin, and the plugin runs its renderer with `node`
+- For pictures: Ghostty, cmux, kitty or Rex, not inside tmux, which does not pass the pictures through; and Node.js 18 or later with npm on your `PATH`: Claude Code uses npm to install the renderer's packages when it installs the plugin, and the plugin runs its renderer with `node`
 - For [tooltips](#tooltips): Claude Code 2.1.296 or later in fullscreen mode (`"tui": "fullscreen"`), whose hover shows their cards
 - macOS or Linux
 
@@ -69,7 +69,7 @@ Set options with `/plugin configure latex-inline@latex-inline` or in the `/confi
 
 | Option | Default | What it does |
 | :- | :- | :- |
-| `mode` | `auto` | `auto` draws pictures in Ghostty, cmux and kitty outside tmux, and writes Unicode text in other terminals. `on` always draws pictures, `text` always writes Unicode text, `off` leaves the LaTeX as written. |
+| `mode` | `auto` | `auto` draws pictures in Ghostty, cmux, kitty and Rex outside tmux, and writes Unicode text in other terminals. `on` always draws pictures, `text` always writes Unicode text, `off` leaves the LaTeX as written. |
 | `teach_claude` | `true` | Adds the math-writing section to the system prompt where the plugin draws pictures. |
 | `copy_latex` | `true` | Puts the formulas of a mouse copy on the clipboard as LaTeX, in fullscreen mode where the plugin draws pictures (see [Copying math](#copying-math)). |
 | `node_path` | `node` | The Node.js executable that runs the renderer. |
@@ -89,13 +89,15 @@ The terminal stretches each picture to fill the cells it is given, so the plugin
 
 With `font_metrics` set to `auto`, the default, the plugin works them out at the start of each session:
 
-1. It finds the font your terminal is set to. For Ghostty and cmux that is the first `font-family` in `~/.config/ghostty/config` (or `config.ghostty`, and on macOS `~/Library/Application Support/com.mitchellh.ghostty/config`), with Ghostty's built-in JetBrains Mono when none is set. For kitty it is `font_family` in `~/.config/kitty/kitty.conf`.
+1. It finds the font your terminal is set to. For Ghostty and cmux that is the first `font-family` in `~/.config/ghostty/config` (or `config.ghostty`, and on macOS `~/Library/Application Support/com.mitchellh.ghostty/config`), with Ghostty's built-in JetBrains Mono when none is set. For kitty it is `font_family` in `~/.config/kitty/kitty.conf`. For Rex it is the font chosen in Settings > Terminal > Typography, which Rex keeps in the macOS preferences domain `com.superlogical.rex`; the plugin takes Menlo when none is chosen.
 2. It finds that font's file in your font folders and reads its metrics: units per em, ascender, descender, line gap, and the widest advance among the printable ASCII characters.
-3. It sizes a cell the way Ghostty does: at your `font-size` (13pt by default on macOS, 12pt elsewhere) times the display scale, the cell is the widest ASCII advance by the font's line height, each rounded to whole pixels, with the font's box centered in it. For kitty it uses the font's unrounded proportions.
+3. It sizes a cell the way Ghostty does: at your `font-size` (13pt by default on macOS, 12pt elsewhere) times the display scale, the cell is the widest ASCII advance by the font's line height, each rounded to whole pixels, with the font's box centered in it. For Rex it uses the same rule, at 12pt when no size is set. For kitty it uses the font's unrounded proportions.
 
-Run `/latex-inline` to see the font it found and the numbers it uses. When it can't find the font, it falls back to the three options. Set `font_metrics` to `manual` and enter the numbers yourself when the measured cell is still off, which happens when:
+Run `/latex-inline` to see the font it found and the numbers it uses. When it can't find the font, `/latex-inline` says why and the plugin uses the three options instead. Set `font_metrics` to `manual` and enter the numbers yourself when the measured cell is still off, which happens when:
 
 - your Ghostty config changes the cell with `adjust-cell-height`, `adjust-cell-width` or `adjust-font-baseline`, or sets the font with `config-file` includes or command-line flags,
+- you change Rex's Line Height or Character Spacing,
+- you use Rex with a shell on another machine, where the plugin can't see the settings of the Mac you sit at,
 - you zoom the font in the terminal (cmd and plus or minus),
 - your display scale differs from the plugin's assumption: 2x on macOS, 1x on Linux.
 
@@ -131,9 +133,9 @@ LaTeX Inline collects no data and sends nothing off your machine: it has no serv
 
 ## What it runs, reads and writes
 
-- **Runs**: where it draws pictures, `node bin/font-metrics.mjs` once at session start when `font_metrics` is `auto`, and `node bin/render.mjs` from the plugin folder once per batch of new formulas, with the formulas on its standard input. The renderer lays each formula out with MathJax and rasterizes it to PNG with [resvg](https://github.com/RazrFalcon/resvg). Both start through Claude Code's `$.process.run`, as an argument list with no shell, with the `node` that `node_path` names; the font check is stopped after 10 seconds and a render after 60. They run as a separate `node` process because Claude Code runs the hooks module itself with no Node.js APIs or WebAssembly and lets it import only its own files, so the npm packages that draw the pictures cannot load there. Unless `copy_latex` is off, after you select part of a reply drawn with pictures it also runs `pbpaste` (on Linux the first of `wl-paste`, `xclip` and `xsel` that runs) to read the clipboard, as [Copying math](#copying-math) describes, stopped after 2 seconds. Nothing else is run.
+- **Runs**: where it draws pictures, `node bin/font-metrics.mjs` once at session start when `font_metrics` is `auto`, and `node bin/render.mjs` from the plugin folder once per batch of new formulas, with the formulas on its standard input. The renderer lays each formula out with MathJax and rasterizes it to PNG with [resvg](https://github.com/RazrFalcon/resvg). The two Node.js scripts start through Claude Code's `$.process.run`, as an argument list with no shell, with the `node` that `node_path` names; the font check is stopped after 10 seconds and a render after 60. They run as a separate `node` process because Claude Code runs the hooks module itself with no Node.js APIs or WebAssembly and lets it import only its own files, so the npm packages that draw the pictures cannot load there. Only in Rex on macOS, the font check runs `defaults read com.superlogical.rex` once each for `Workspace.terminalFontName` and `Workspace.terminalFontPointSize`, each read stopped after 2 seconds. Unless `copy_latex` is off, after you select part of a reply drawn with pictures it also runs `pbpaste` (on Linux the first of `wl-paste`, `xclip` and `xsel` that runs) to read the clipboard, as [Copying math](#copying-math) describes, stopped after 2 seconds. Nothing else is run.
 - **Writes**: the PNG pictures and a small JSON record per formula in `$XDG_CACHE_HOME/latex-inline` (`~/.cache/latex-inline` by default). Delete that folder at any time to clear the cache. Through Claude Code's `$.ui.copy`, the clipboard: a selection's text with its formulas as LaTeX, in place of the copy Claude Code has just made of that selection.
-- **Reads**: those cache files; your terminal's config file (`~/.config/ghostty/config` and its macOS and `.ghostty` variants, or `~/.config/kitty/kitty.conf`); the headers of the font files in your font folders, to find and measure the terminal font; your environment's `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `TMUX`, `HOME`, `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`; Claude Code's `theme` setting; what you select with the mouse, through Claude Code's `$.ui.selection`, and the clipboard, while a selection of a reply drawn with pictures stands, for up to a minute; and, only for characters the math font has no glyph for, one CJK system font for text inside `\text{}` and one math font (STIX Two Math on macOS, Noto Sans Math on Linux) for letters such as the 𝟙 of `\mathbb{1}`.
+- **Reads**: those cache files; your terminal's config file (`~/.config/ghostty/config` and its macOS and `.ghostty` variants, or `~/.config/kitty/kitty.conf`); in Rex on macOS, `Workspace.terminalFontName` and `Workspace.terminalFontPointSize` from `com.superlogical.rex`; the headers of the font files in your font folders, to find and measure the terminal font; your environment's `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `TMUX`, `HOME`, `XDG_CACHE_HOME` and `XDG_CONFIG_HOME`; Claude Code's `theme` setting; what you select with the mouse, through Claude Code's `$.ui.selection`, and the clipboard, while a selection of a reply drawn with pictures stands, for up to a minute; and, only for characters the math font has no glyph for, one CJK system font for text inside `\text{}` and one math font (STIX Two Math on macOS, Noto Sans Math on Linux) for letters such as the 𝟙 of `\mathbb{1}`.
 - **Network**: none at run time. Claude Code downloads the npm packages pinned in `package-lock.json` (`mathjax`, `@mathjax/mathjax-fira-font`, `@resvg/resvg-js`) when it installs the plugin.
 - **Sends**: nothing leaves your machine. The formulas go to the local `node` renderer on its standard input, and the pictures come back as files in the cache folder.
 - **Credentials**: none are read.

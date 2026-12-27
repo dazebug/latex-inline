@@ -7,14 +7,15 @@ import { cellWidth } from '../hooks/support'
 const SESSION = { cwd: '/tmp', surface: 'terminal' as const, isInteractive: true }
 const REPLY = '저는 $Q \\ge 0$이 맞다고 봅니다.'
 
-// The engine beneath the plugin: no terminal variables, default settings, a
-// picture cache that holds every formula when `pictures` is set, each picture
-// `pictureColumns` wide and `pictureRows` tall, and a message drawing that
+// The engine beneath the plugin: terminal variables from `env`, default
+// settings, a cache that holds every formula when `pictures` is set, each
+// picture `pictureColumns` wide and `pictureRows` tall, and a drawing that
 // shows the text it was handed, or an engine element when `engineElement` is
 // set; `observe` sees the props of each drawing.
 function engine(
   on: On,
   options: {
+    env?: Record<string, string>
     observe?: (props: RenderPropsOf['AssistantMessage']) => void
     pictures?: boolean
     pictureRows?: number
@@ -24,7 +25,7 @@ function engine(
   } = {},
 ) {
   on('session.start', async ($, e) => ({ cwd: e.cwd }))
-  on('env.get', async () => ({ value: undefined }))
+  on('env.get', async ($, e) => ({ value: options.env?.[e.name] }))
   on('settings.read', async () => ({ value: {} }))
   on('command.register', async ($, e) => ({ value: { command: e.name } }))
   if (options.clock !== false) on('clock.every', async () => ({ value: undefined }))
@@ -660,6 +661,47 @@ test("a long tooltip wraps at the reply's width", { options: { mode: 'on', font_
   const [card] = cardsOf(await ui.drawn())
   const line = ` ${'word '.repeat(6).trim()} `
   expect(linesOf(card)).toEqual([line, line])
+})
+
+test('Rex in auto mode measures its font, teaches math and draws tooltip cards', { options: { mode: 'auto', font_metrics: 'auto' } }, async ($, on) => {
+  engine(on, { env: { TERM_PROGRAM: 'rex' }, pictures: true })
+  const requests: (string | undefined)[] = []
+  on('process.run', async ($, e) => {
+    if (!e.argv[1]?.endsWith('/bin/font-metrics.mjs')) return { deny: 'expected the font check' }
+    requests.push(e.init?.stdin)
+    const stdout = JSON.stringify({ ok: true, family: 'Example Mono', size: 14, cell_aspect: 2, baseline: 0.75, line_height: 1.25 })
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('prompt.compose', async () => ({ sections: [] }))
+  await $.session.start(SESSION)
+  expect(requests).toEqual(['{"terminal":"rex"}'])
+  const status = await $.command.run({ command: 'latex-inline', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 80 } })
+  expect(status.text).toContain('Terminal font: Example Mono 14pt')
+  expect(status.text).toContain('Cell: height/width 2.000, baseline at 0.750 of the height, 1.250 em tall')
+  const facts = { model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['terminal' as const], tools: [], outputStyle: null, traits: [] }
+  const { sections } = await $.prompt.compose(facts)
+  expect(sections.map(section => section.id)).toContain('latex-inline:math')
+  const ui = await $.ui.mount({ plugin: 'latex-inline', surface: 'terminal', component: 'AssistantMessage', viewport: FULLSCREEN, props: { text: `식 $${TIPPED}$ 입니다.`, isFirstOfReply: true } })
+  expect((await ui.findAll({ type: 'Image' })).map(image => image.props.alt)).toEqual([TIPPED])
+  const cards = cardsOf(await ui.drawn())
+  expect(cards).toHaveLength(1)
+  expect(linesOf(cards[0])).toEqual([' m  질량 ', ' c  광속 '])
+})
+
+test('Rex in auto mode reports a font lookup failure and draws with the settings', { options: { mode: 'auto', font_metrics: 'auto', cell_aspect: 2.25, baseline: 0.8, line_height: 1.5 } }, async ($, on) => {
+  engine(on, { env: { TERM_PROGRAM: 'rex' }, pictures: true })
+  const reason = 'Example font preference is missing'
+  on('process.run', async ($, e) => {
+    if (!e.argv[1]?.endsWith('/bin/font-metrics.mjs')) return { deny: 'expected the font check' }
+    const stdout = JSON.stringify({ ok: false, reason })
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start(SESSION)
+  const status = await $.command.run({ command: 'latex-inline', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 80 } })
+  expect(status.text).toContain(`Terminal font: not found (${reason}); using the settings`)
+  expect(status.text).toContain('Cell: height/width 2.250, baseline at 0.800 of the height, 1.500 em tall')
+  const ui = await $.ui.mount({ plugin: 'latex-inline', surface: 'terminal', component: 'AssistantMessage', viewport: FULLSCREEN, props: { text: REPLY, isFirstOfReply: true } })
+  expect((await ui.findAll({ type: 'Image' })).map(image => image.props.alt)).toEqual(['Q \\ge 0'])
 })
 
 test('/latex-inline says where tooltips show: in fullscreen mode only', { options: { mode: 'on', font_metrics: 'manual' } }, async ($, on) => {
